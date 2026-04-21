@@ -2,10 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Open Trip Finance — Design System (teal/forest theme) */
+/* Open Trip Finance design system: restrained teal with neutral surfaces. */
 @layer base {
   :root {
-    --background: 160 30% 98%;
+    --background: 160 24% 98%;
     --foreground: 180 30% 12%;
 
     --card: 0 0% 100%;
@@ -18,10 +18,10 @@
     --primary-foreground: 0 0% 100%;
     --primary-glow: 168 70% 45%;
 
-    --secondary: 165 40% 94%;
+    --secondary: 165 34% 94%;
     --secondary-foreground: 180 40% 18%;
 
-    --muted: 160 25% 95%;
+    --muted: 160 20% 95%;
     --muted-foreground: 180 12% 42%;
 
     --accent: 168 60% 92%;
@@ -43,16 +43,16 @@
     --status-done: 142 65% 38%;
     --status-cancel: 0 75% 52%;
 
-    --border: 165 25% 88%;
+    --border: 165 20% 88%;
     --input: 165 25% 88%;
     --ring: 172 75% 32%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
     --gradient-primary: linear-gradient(135deg, hsl(172 75% 32%), hsl(168 70% 45%));
-    --gradient-soft: linear-gradient(180deg, hsl(165 40% 96%), hsl(160 30% 98%));
-    --shadow-soft: 0 4px 16px -4px hsl(172 50% 25% / 0.12);
-    --shadow-elegant: 0 10px 30px -10px hsl(172 75% 25% / 0.25);
+    --gradient-soft: linear-gradient(180deg, hsl(165 34% 97%), hsl(160 24% 98%));
+    --shadow-soft: 0 16px 40px -28px hsl(172 45% 20% / 0.32);
+    --shadow-elegant: 0 24px 70px -40px hsl(172 55% 20% / 0.36);
   }
 
   .dark {
@@ -94,8 +94,14 @@
   * {
     @apply border-border;
   }
+  html {
+    text-rendering: geometricPrecision;
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground font-sans;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
   }
 }

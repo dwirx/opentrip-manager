@@ -27,6 +27,10 @@ export interface Participant {
   id: string;
   name: string;
   count: number;
+  contact?: string;
+  pricePerPerson?: number;
+  paidAmount?: number;
+  invoiceNotes?: string;
 }
 
 export interface IncomeItem {

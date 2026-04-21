@@ -1,203 +1,184 @@
-# 💰 Open Trip Finance
+# OpenTrip Manager
 
-Aplikasi pencatatan keuangan **Open Trip** berbasis web — kelola jadwal trip lewat kalender, catat pemasukan & pengeluaran per trip, lihat ringkasan bulanan, dan ekspor laporan PDF profesional. Semua data tersimpan **lokal di browser** (tanpa login, tanpa server).
+OpenTrip Manager adalah aplikasi web untuk mencatat operasional dan keuangan open trip secara lokal. Aplikasi ini membantu operator mencatat jadwal, peserta, pemasukan, pengeluaran, rencana biaya, invoice peserta, dan laporan PDF dalam satu alur kerja.
 
-> Dibuat untuk operator open trip skala kecil-menengah yang ingin laporan rapi seperti contoh "Laporan Keuangan Open Trip Bukit Premium" — tapi tanpa repot Excel.
+Data tersimpan di `localStorage` browser, jadi aplikasi bisa dipakai tanpa login dan tanpa backend. Untuk pindah perangkat atau berjaga-jaga dari data browser yang terhapus, gunakan fitur backup JSON.
 
----
+## Fitur Utama
 
-## ✨ Fitur Utama
+### Kalender operasional
 
-### 📅 Kalender Trip (Halaman Utama)
-- Tampilan kalender bulanan dengan navigasi prev/next & tombol "Hari Ini"
-- Setiap tanggal menampilkan **status berwarna** + nama trip:
-  - 🔵 **Booking** — trip terjadwal, peserta sudah booking
-  - 🟢 **Selesai** — trip sudah berjalan
-  - 🔴 **Batal** — trip dibatalkan
-- Ringkasan bulan berjalan: jumlah trip, total pemasukan, pengeluaran, profit
-- Klik tanggal → daftar trip pada hari itu + tombol **"Buat Trip Baru"**
-- Responsif: chip status di desktop, dot warna ringkas di mobile
+- Kalender bulanan untuk melihat semua jadwal trip.
+- Status trip dengan cap visual: `Booking`, `Selesai`, dan `Batal`.
+- Filter agenda berdasarkan status.
+- Pencarian berdasarkan nama trip, nama peserta, catatan, atau kontak peserta.
+- Panel agenda bulanan dengan jumlah peserta, saldo, pembayaran masuk, dan sisa tagihan peserta.
+- Tombol cepat untuk membuat trip baru dari tanggal yang dipilih.
 
-### ✏️ Editor Trip
-Form lengkap untuk satu trip:
-- **Detail**: nama trip, tanggal, status (Booking / Selesai / Batal)
-- **Daftar Peserta**: nama grup/peserta + jumlah orang (bisa banyak baris)
-- **Pemasukan / Modal**: keterangan + jumlah (cth: Modal Awal, DP Masuk, Dana Tambahan)
-- **Pengeluaran**: nama item, **kategori**, qty, harga satuan → total dihitung otomatis
-  - Kategori: **Konsumsi · Transport · Tiket · Rokok · Toilet & Parkir · Lain-lain**
-- **Ringkasan**: sisa saldo, rencana pengeluaran (cth: DP Sewa Mobil), breakdown per kategori dengan bar chart visual
-- **Catatan tambahan**
+### Form kerja trip
 
-### 📄 Export PDF
-Tombol **Export PDF** menghasilkan laporan profesional persis format contoh — siap dibagikan ke partner / sponsor / arsip pribadi.
+- Detail trip: nama, tanggal, status, dan catatan.
+- Catat peserta atau grup peserta dalam satu form.
+- Catat harga paket per orang dan pembayaran yang sudah diterima.
+- Input nominal otomatis memakai format rupiah, misalnya `18000` menjadi `18.000`.
+- Catat pemasukan, pengeluaran, kategori biaya, kuantitas, dan harga satuan.
+- Rencana biaya opsional untuk memperkirakan saldo setelah biaya yang belum dibayar.
+- Ringkasan saldo, total pemasukan, total pengeluaran, dan breakdown kategori.
 
-### 📊 Ringkasan Bulanan
-- Pilih bulan dengan date picker
-- Statistik agregat: jumlah trip, total peserta, pemasukan, pengeluaran, profit
-- Tabel daftar trip bulan tersebut + status + profit per trip
-- Breakdown pengeluaran per kategori untuk seluruh bulan
+### Invoice peserta
 
-### 💾 Backup & Restore
-- **Export Backup (JSON)** — unduh semua data trip
-- **Import Backup** — pulihkan data dari file JSON (pindah perangkat / setelah clear cache)
-- **Hapus Semua Data** — reset total (zona bahaya)
+- Invoice per peserta atau grup.
+- Nomor invoice otomatis berdasarkan tanggal trip dan ID data.
+- Status pembayaran otomatis: belum dibayar, sebagian, atau lunas.
+- Export invoice per peserta.
+- Export semua invoice peserta sekaligus.
+- Estimasi harga per peserta berdasarkan total biaya dan jumlah peserta.
+- Sinkron pembayaran peserta menjadi pemasukan otomatis dengan label `Pembayaran Peserta (Auto)`.
 
----
+### Template trip
 
-## 🛠️ Tech Stack
+- Duplikat trip lama sebagai template trip baru.
+- Peserta, struktur biaya, dan rencana biaya ikut disalin.
+- Pemasukan dikosongkan dan pembayaran peserta direset agar template siap dipakai untuk jadwal berikutnya.
+- Status salinan otomatis menjadi `Booking`.
 
-| Layer | Teknologi |
-|-------|-----------|
-| Framework | **React 18** + **Vite 5** + **TypeScript 5** |
-| Styling | **Tailwind CSS v3** + design system (semantic tokens HSL) |
-| UI Components | **shadcn/ui** (Radix UI primitives) |
-| Routing | **React Router v6** |
-| Date utils | **date-fns** + locale Indonesia |
-| PDF generation | **jsPDF** |
-| State / data | React state + **localStorage** (no backend) |
-| Notifikasi | **Sonner** (toast) |
-| Icons | **lucide-react** |
+### Laporan dan PDF
 
----
+- Export PDF laporan trip dengan ringkasan keuangan, peserta, pemasukan, pengeluaran, rencana biaya, dan status.
+- Export paket PDF untuk invoice peserta.
+- Ringkasan bulanan untuk memantau performa semua trip dalam satu bulan.
+- Breakdown pengeluaran per kategori untuk membantu evaluasi biaya.
 
-## 📂 Struktur Proyek
+### Backup data
 
-```
+- Export semua data trip ke file JSON.
+- Import backup JSON.
+- Hapus semua data lokal ketika diperlukan.
+
+## Tech Stack
+
+| Bagian | Teknologi |
+| --- | --- |
+| Framework | React 18, Vite 5, TypeScript |
+| UI | Tailwind CSS, shadcn/ui, Radix UI |
+| Routing | React Router |
+| Tanggal | date-fns dengan locale Indonesia |
+| PDF | jsPDF |
+| Testing | Vitest, Testing Library, jsdom |
+| Data | localStorage browser |
+| Icon | lucide-react |
+
+## Struktur Proyek
+
+```text
 src/
-├── components/
-│   ├── Layout.tsx           # Header + nav + outlet
-│   ├── StatusBadge.tsx      # Badge status trip (booking/done/cancel)
-│   └── ui/                  # Komponen shadcn/ui
-├── pages/
-│   ├── CalendarPage.tsx     # Halaman utama — kalender & ringkasan bulan
-│   ├── TripEditor.tsx       # Buat / edit / hapus trip + tab keuangan
-│   ├── MonthlySummary.tsx   # Ringkasan bulanan + tabel trip
-│   ├── BackupPage.tsx       # Export / import / hapus data
-│   └── NotFound.tsx
-├── lib/
-│   ├── storage.ts           # CRUD trips di localStorage
-│   ├── calc.ts              # Perhitungan total income/expense/profit
-│   ├── format.ts            # formatRupiah(), uid()
-│   ├── exportPdf.ts         # Generator laporan PDF
-│   ├── seed.ts              # Data contoh "Bukit Premium 20 April 2026"
-│   └── utils.ts             # cn() helper Tailwind
-├── types/
-│   └── trip.ts              # Type definitions: Trip, IncomeItem, ExpenseItem, dll
-├── App.tsx                  # Routes
-├── main.tsx                 # Entry + jalankan seed sekali
-└── index.css                # Design tokens (HSL) + tema teal/forest
+  components/
+    CurrencyInput.tsx
+    Layout.tsx
+    presentation.tsx
+    ui/
+  lib/
+    calc.ts
+    calendar.ts
+    exportPdf.ts
+    format.ts
+    invoice.ts
+    numberFormat.ts
+    pdfReport.ts
+    storage.ts
+    tripWorkflow.ts
+  pages/
+    BackupPage.tsx
+    CalendarPage.tsx
+    MonthlySummary.tsx
+    TripEditor.tsx
+  test/
+  types/
+    trip.ts
 ```
 
----
+## Menjalankan Lokal
 
-## 🗃️ Model Data
+Prasyarat:
 
-```ts
-interface Trip {
-  id: string;
-  name: string;                                    // "Open Trip Bukit Premium"
-  date: string;                                    // ISO yyyy-mm-dd
-  status: "booking" | "done" | "cancel";
-  participants: { id; name; count }[];             // peserta + jumlah orang
-  incomes:      { id; description; amount }[];     // modal & pemasukan
-  expenses:     { id; name; category; qty; unitPrice }[];
-  plannedExpense?: { description; amount } | null; // rencana (cth: DP sewa mobil)
-  notes?: string;
-  createdAt: string;
-}
-```
-
-Disimpan di `localStorage` dengan key **`opentrip.trips.v1`**.
-
----
-
-## 🚀 Menjalankan Lokal
-
-Prasyarat: **Node.js 18+** dan **npm** (atau bun/pnpm).
+- Node.js 18 atau lebih baru.
+- npm, karena `package-lock.json` dipakai sebagai lockfile utama.
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Jalankan dev server
 npm run dev
-# → buka http://localhost:8080
+```
 
-# 3. Build production
+Dev server Vite biasanya berjalan di:
+
+```text
+http://localhost:8080
+```
+
+Build production:
+
+```bash
 npm run build
+```
 
-# 4. Preview hasil build
+Preview hasil build:
+
+```bash
 npm run preview
 ```
 
-### Skrip lain
+## Script
+
 | Perintah | Fungsi |
-|---------|--------|
-| `npm run lint` | Cek ESLint |
-| `npm run test` | Jalankan unit test (Vitest) |
+| --- | --- |
+| `npm run dev` | Menjalankan dev server |
+| `npm run build` | Membuat build production |
+| `npm run build:dev` | Build dengan mode development |
+| `npm run preview` | Preview hasil build |
+| `npm run lint` | Menjalankan ESLint |
+| `npm run test` | Menjalankan Vitest sekali |
+| `npm run test:watch` | Menjalankan Vitest watch mode |
 
----
+## Cara Pakai Singkat
 
-## 🎨 Design System
+1. Buka halaman kalender.
+2. Pilih tanggal dan buat trip baru.
+3. Isi detail trip, peserta, pemasukan, pengeluaran, dan rencana biaya.
+4. Buka tab peserta untuk mengisi harga paket dan pembayaran peserta.
+5. Gunakan `Sinkron Pembayaran` agar pembayaran peserta masuk ke pemasukan otomatis.
+6. Export PDF laporan trip atau invoice peserta jika dibutuhkan.
+7. Backup data secara berkala melalui halaman Backup Data.
 
-Semua warna pakai **semantic tokens HSL** di `src/index.css` — tema utama **teal/forest** (nuansa traveling & alam).
+## Penyimpanan Data
 
-| Token | Pemakaian |
-|-------|-----------|
-| `--primary` | Aksi utama, branding |
-| `--success` | Pemasukan, profit positif |
-| `--destructive` | Pengeluaran, profit negatif, hapus |
-| `--status-booking` | Trip terjadwal (biru) |
-| `--status-done` | Trip selesai (hijau) |
-| `--status-cancel` | Trip batal (merah) |
+Data disimpan lokal di browser memakai key:
 
-Otomatis ada **dark mode** lewat class `.dark` (token sudah disiapkan).
+```text
+opentrip.trips.v1
+```
 
----
+Catatan penting:
 
-## 💡 Tips Penggunaan
+- Data tidak tersimpan di server.
+- Menghapus cache browser dapat menghapus data.
+- Gunakan export backup JSON sebelum pindah perangkat atau membersihkan browser.
 
-1. **Backup berkala** — buka menu **Backup Data** → Export, simpan file JSON. Jika ganti perangkat / clear cache, tinggal Import.
-2. **Pakai kategori konsisten** — agar breakdown bulanan akurat.
-3. **Status booking → selesai** — ubah status setelah trip berjalan agar laporan bulanan rapi.
-4. **Rencana pengeluaran** — pakai field "Rencana Pengeluaran" untuk dana yang belum dibayar (cth: DP sewa mobil) agar estimasi sisa saldo realistis.
-5. **Export PDF** — ideal untuk arsip, transparansi ke partner, atau bukti laporan ke peserta.
+## Verifikasi Kualitas
 
----
+Sebelum deploy atau push perubahan, jalankan:
 
-## 📋 Catatan Penting
+```bash
+npm run test
+npm run lint
+npm run build
+```
 
-- **Data tersimpan lokal** di browser. Jika browser cache dibersihkan tanpa backup, **data hilang**.
-- Tidak ada login — siapa pun yang akses browser ini bisa lihat & edit data.
-- Untuk multi-perangkat / kolaborasi tim, gunakan fitur **Export → Import** secara manual.
+Saat ini lint dapat menampilkan warning fast-refresh dari komponen shadcn/ui, tetapi tidak menghasilkan error.
 
----
+## Changelog
 
-## 🌱 Data Contoh
+Lihat [CHANGELOG.md](./CHANGELOG.md) untuk riwayat perubahan.
 
-Saat pertama kali dibuka, aplikasi otomatis menambahkan satu trip contoh:
-> **Open Trip Bukit Premium — 20 April 2026** (lengkap dengan 16 item pengeluaran, 3 sumber pemasukan, dan rencana DP sewa mobil)
+## Lisensi
 
-Bisa dihapus kapan saja lewat editor trip. Seed hanya jalan **sekali** — tidak akan dibuat ulang.
-
----
-
-## 🗺️ Roadmap (Ide Pengembangan)
-
-- [ ] Duplikat trip sebagai template
-- [ ] Hitung pemasukan otomatis dari `peserta × harga`
-- [ ] Grafik tren 6 bulan terakhir
-- [ ] Filter status di kalender
-- [ ] Dark mode toggle
-- [ ] Sinkronisasi cloud opsional (Lovable Cloud)
-- [ ] Multi-akun / share trip ke peserta
-
----
-
-## 📄 Lisensi
-
-Proyek pribadi. Bebas digunakan & dimodifikasi untuk kebutuhan operasional open trip Anda.
-
----
-
-**Selamat berpetualang & semoga laporan keuangan trip Anda selalu rapi! 🏔️**
+Proyek ini disiapkan untuk kebutuhan operasional open trip. Sesuaikan lisensi sesuai kebutuhan pemilik repositori.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Save, FileDown, Trash } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Save, FileDown, Trash, ReceiptText, Users, CreditCard, Wallet, Copy, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,7 @@ import {
   sumExpense,
   sumIncome,
 } from "@/lib/calc";
-import { exportTripPdf } from "@/lib/exportPdf";
+import { exportAllParticipantInvoicesPdf, exportParticipantInvoicePdf, exportTripPdf } from "@/lib/exportPdf";
 import { cn } from "@/lib/utils";
 import {
   AlertDialog,
@@ -43,6 +43,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { EmptyState, MetricTile, PageHeader } from "@/components/presentation";
+import { buildParticipantInvoice, summarizeParticipantInvoices } from "@/lib/invoice";
+import { CurrencyInput } from "@/components/CurrencyInput";
+import { duplicateTripAsTemplate, syncParticipantPaymentIncome } from "@/lib/tripWorkflow";
 
 const blankTrip = (date: string): Trip => ({
   id: uid(),
@@ -86,6 +90,11 @@ export default function TripEditor() {
   const totalExpense = sumExpense(trip.expenses);
   const balance = totalIncome - totalExpense;
   const afterPlan = balance - (trip.plannedExpense?.amount || 0);
+  const totalParticipants = trip.participants.reduce((s, p) => s + (Number(p.count) || 0), 0);
+  const suggestedPricePerPerson =
+    totalParticipants > 0
+      ? Math.ceil(((totalExpense + (trip.plannedExpense?.amount || 0)) / totalParticipants) / 1000) * 1000
+      : 0;
 
   const catBreakdown = useMemo(() => {
     const map = expensesByCategory(trip.expenses);
@@ -96,8 +105,23 @@ export default function TripEditor() {
     return arr;
   }, [trip.expenses]);
 
+  const invoiceSummary = useMemo(() => summarizeParticipantInvoices(trip), [trip]);
+  const participantInvoices = useMemo(
+    () => trip.participants.map((participant) => buildParticipantInvoice(trip, participant)),
+    [trip],
+  );
+  const exportableInvoiceCount = participantInvoices.filter((invoice) => invoice.subtotal > 0).length;
+
   const update = <K extends keyof Trip>(k: K, v: Trip[K]) =>
     setTrip((t) => ({ ...t, [k]: v }));
+
+  const updateParticipant = (participantId: string, patch: Partial<Trip["participants"][number]>) =>
+    update(
+      "participants",
+      trip.participants.map((participant) =>
+        participant.id === participantId ? { ...participant, ...patch } : participant,
+      ),
+    );
 
   const handleSave = () => {
     if (!trip.name.trim()) {
@@ -115,15 +139,63 @@ export default function TripEditor() {
     navigate("/");
   };
 
+  const applySuggestedPrice = () => {
+    if (suggestedPricePerPerson <= 0) {
+      toast.error("Isi pengeluaran atau peserta dulu untuk membuat estimasi");
+      return;
+    }
+    update(
+      "participants",
+      trip.participants.map((participant) => ({
+        ...participant,
+        pricePerPerson: participant.pricePerPerson || suggestedPricePerPerson,
+      })),
+    );
+    toast.success("Estimasi harga/peserta diterapkan");
+  };
+
+  const handleExportInvoice = (participantId: string) => {
+    exportParticipantInvoicePdf(trip, participantId);
+    toast.success("Invoice peserta dibuat");
+  };
+
+  const handleExportAllInvoices = () => {
+    const exported = exportAllParticipantInvoicesPdf(trip);
+    if (exported === 0) {
+      toast.error("Isi nama peserta dan harga paket dulu");
+      return;
+    }
+    toast.success(`${exported} invoice peserta dibuat`);
+  };
+
+  const handleDuplicateTemplate = () => {
+    const duplicated = duplicateTripAsTemplate(trip, new Date().toISOString().slice(0, 10));
+    upsertTrip(duplicated);
+    toast.success("Template trip baru dibuat");
+    navigate(`/trip/${duplicated.id}`);
+  };
+
+  const handleSyncParticipantPayments = () => {
+    setTrip((current) => syncParticipantPaymentIncome(current));
+    toast.success("Pembayaran peserta disinkronkan ke pemasukan");
+  };
+
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-4 w-4" /> Kembali
-        </Button>
-        <div className="flex gap-2">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <PageHeader
+        eyebrow={isNew ? "Trip baru" : "Editor trip"}
+        title={trip.name.trim() || "Susun keuangan trip"}
+        description="Kelola data trip dari peserta sampai invoice, pembayaran, pengeluaran, dan rencana biaya tanpa pindah layar."
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => navigate(-1)}>
+              <ArrowLeft className="h-4 w-4" /> Kembali
+            </Button>
           {!isNew && (
             <>
+              <Button variant="outline" onClick={handleDuplicateTemplate}>
+                <Copy className="h-4 w-4" /> Duplikat
+              </Button>
               <Button variant="outline" onClick={() => exportTripPdf(trip)}>
                 <FileDown className="h-4 w-4" /> Export PDF
               </Button>
@@ -153,15 +225,28 @@ export default function TripEditor() {
           <Button onClick={handleSave}>
             <Save className="h-4 w-4" /> Simpan
           </Button>
-        </div>
+          </>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricTile label="Peserta" value={`${totalParticipants} orang`} icon={Users} tone="primary" />
+        <MetricTile label="Dana Masuk" value={formatRupiah(totalIncome)} icon={CreditCard} tone="success" />
+        <MetricTile label="Pengeluaran" value={formatRupiah(totalExpense)} icon={ReceiptText} tone="destructive" />
+        <MetricTile
+          label="Sisa Saldo"
+          value={formatRupiah(balance)}
+          icon={Wallet}
+          tone={balance >= 0 ? "success" : "destructive"}
+        />
       </div>
 
-      <Card>
+      <Card className="rounded-xl shadow-[var(--shadow-soft)]">
         <CardHeader>
-          <CardTitle>Detail Trip</CardTitle>
+          <CardTitle className="text-xl">Detail Trip</CardTitle>
         </CardHeader>
-        <CardContent className="grid md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2 md:col-span-2">
             <Label htmlFor="name">Nama Trip</Label>
             <Input
               id="name"
@@ -170,7 +255,7 @@ export default function TripEditor() {
               placeholder="cth: Open Trip Bukit Premium"
             />
           </div>
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="date">Tanggal</Label>
             <Input
               id="date"
@@ -179,7 +264,7 @@ export default function TripEditor() {
               onChange={(e) => update("date", e.target.value)}
             />
           </div>
-          <div>
+          <div className="space-y-2">
             <Label>Status</Label>
             <Select value={trip.status} onValueChange={(v) => update("status", v as TripStatus)}>
               <SelectTrigger>
@@ -198,7 +283,7 @@ export default function TripEditor() {
       </Card>
 
       <Tabs defaultValue="finance">
-        <TabsList className="grid grid-cols-3 w-full md:w-auto">
+        <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl bg-muted/70 p-1 md:w-auto">
           <TabsTrigger value="finance">Keuangan</TabsTrigger>
           <TabsTrigger value="participants">Peserta</TabsTrigger>
           <TabsTrigger value="summary">Ringkasan</TabsTrigger>
@@ -206,9 +291,9 @@ export default function TripEditor() {
 
         <TabsContent value="finance" className="space-y-5">
           {/* Pemasukan */}
-          <Card>
+          <Card className="rounded-xl shadow-[var(--shadow-soft)]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle>Pemasukan / Modal</CardTitle>
+              <CardTitle className="text-xl">Pemasukan / Modal</CardTitle>
               <Button
                 size="sm"
                 variant="outline"
@@ -222,16 +307,20 @@ export default function TripEditor() {
                 <Plus className="h-4 w-4" /> Tambah
               </Button>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="space-y-3">
               {trip.incomes.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Belum ada pemasukan. Klik "Tambah" untuk modal awal, DP, dll.
-                </p>
+                <EmptyState
+                  title="Belum ada pemasukan"
+                  description="Tambahkan modal awal, DP masuk, atau sumber dana lain."
+                  className="py-6"
+                />
               )}
               {trip.incomes.map((inc) => (
-                <div key={inc.id} className="grid grid-cols-12 gap-2 items-center">
+                <div
+                  key={inc.id}
+                  className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px_40px] sm:items-center"
+                >
                   <Input
-                    className="col-span-7"
                     placeholder="Keterangan (cth: Modal Awal, DP Masuk)"
                     value={inc.description}
                     onChange={(e) =>
@@ -243,17 +332,14 @@ export default function TripEditor() {
                       )
                     }
                   />
-                  <Input
-                    className="col-span-4"
-                    type="number"
-                    inputMode="numeric"
+                  <CurrencyInput
                     placeholder="0"
-                    value={inc.amount || ""}
-                    onChange={(e) =>
+                    value={inc.amount}
+                    onValueChange={(value) =>
                       update(
                         "incomes",
                         trip.incomes.map((i) =>
-                          i.id === inc.id ? { ...i, amount: Number(e.target.value) || 0 } : i,
+                          i.id === inc.id ? { ...i, amount: value } : i,
                         ),
                       )
                     }
@@ -261,7 +347,7 @@ export default function TripEditor() {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="col-span-1 text-destructive"
+                    className="text-destructive sm:h-10 sm:w-10"
                     onClick={() =>
                       update(
                         "incomes",
@@ -273,17 +359,17 @@ export default function TripEditor() {
                   </Button>
                 </div>
               ))}
-              <div className="flex justify-between pt-3 border-t font-bold">
+              <div className="flex justify-between border-t pt-3 font-semibold">
                 <span>Total Dana Tersedia</span>
-                <span className="text-success">{formatRupiah(totalIncome)}</span>
+                <span className="text-success tabular-nums">{formatRupiah(totalIncome)}</span>
               </div>
             </CardContent>
           </Card>
 
           {/* Pengeluaran */}
-          <Card>
+          <Card className="rounded-xl shadow-[var(--shadow-soft)]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle>Pengeluaran</CardTitle>
+              <CardTitle className="text-xl">Pengeluaran</CardTitle>
               <Button
                 size="sm"
                 variant="outline"
@@ -297,21 +383,23 @@ export default function TripEditor() {
                 <Plus className="h-4 w-4" /> Tambah
               </Button>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="space-y-3">
               {trip.expenses.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Belum ada pengeluaran.
-                </p>
+                <EmptyState
+                  title="Belum ada pengeluaran"
+                  description="Catat konsumsi, transport, tiket, atau biaya operasional lain."
+                  className="py-6"
+                />
               )}
               {trip.expenses.map((e, idx) => (
-                <div key={e.id} className="rounded-lg border p-3 space-y-2 bg-muted/20">
+                <div key={e.id} className="space-y-3 rounded-xl border bg-muted/20 p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-muted-foreground">#{idx + 1}</span>
-                    <span className="text-sm font-bold">{formatRupiah(expenseLineTotal(e))}</span>
+                    <span className="text-sm font-semibold tabular-nums">{formatRupiah(expenseLineTotal(e))}</span>
                   </div>
-                  <div className="grid grid-cols-12 gap-2">
+                  <div className="grid gap-2 md:grid-cols-12">
                     <Input
-                      className="col-span-12 md:col-span-6"
+                      className="md:col-span-6"
                       placeholder="Nama item (cth: Air Mineral)"
                       value={e.name}
                       onChange={(ev) =>
@@ -323,7 +411,7 @@ export default function TripEditor() {
                         )
                       }
                     />
-                    <div className="col-span-12 md:col-span-6">
+                    <div className="md:col-span-6">
                       <Select
                         value={e.category}
                         onValueChange={(v) =>
@@ -347,7 +435,7 @@ export default function TripEditor() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="col-span-5 md:col-span-3">
+                    <div className="space-y-2 md:col-span-3">
                       <Label className="text-xs">Qty</Label>
                       <Input
                         type="number"
@@ -363,17 +451,15 @@ export default function TripEditor() {
                         }
                       />
                     </div>
-                    <div className="col-span-6 md:col-span-8">
+                    <div className="space-y-2 md:col-span-8">
                       <Label className="text-xs">Harga Satuan</Label>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        value={e.unitPrice || ""}
-                        onChange={(ev) =>
+                      <CurrencyInput
+                        value={e.unitPrice}
+                        onValueChange={(value) =>
                           update(
                             "expenses",
                             trip.expenses.map((x) =>
-                              x.id === e.id ? { ...x, unitPrice: Number(ev.target.value) || 0 } : x,
+                              x.id === e.id ? { ...x, unitPrice: value } : x,
                             ),
                           )
                         }
@@ -382,7 +468,7 @@ export default function TripEditor() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="col-span-1 text-destructive self-end"
+                      className="text-destructive md:col-span-1 md:self-end"
                       onClick={() =>
                         update(
                           "expenses",
@@ -395,96 +481,212 @@ export default function TripEditor() {
                   </div>
                 </div>
               ))}
-              <div className="flex justify-between pt-3 border-t font-bold">
+              <div className="flex justify-between border-t pt-3 font-semibold">
                 <span>Total Pengeluaran</span>
-                <span className="text-destructive">{formatRupiah(totalExpense)}</span>
+                <span className="text-destructive tabular-nums">{formatRupiah(totalExpense)}</span>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="participants">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle>Daftar Peserta</CardTitle>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  update("participants", [
-                    ...trip.participants,
-                    { id: uid(), name: "", count: 1 },
-                  ])
-                }
-              >
-                <Plus className="h-4 w-4" /> Tambah
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {trip.participants.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Belum ada peserta tercatat.
-                </p>
-              )}
-              {trip.participants.map((p) => (
-                <div key={p.id} className="grid grid-cols-12 gap-2 items-center">
-                  <Input
-                    className="col-span-8"
-                    placeholder="Nama peserta / grup"
-                    value={p.name}
-                    onChange={(e) =>
-                      update(
-                        "participants",
-                        trip.participants.map((x) =>
-                          x.id === p.id ? { ...x, name: e.target.value } : x,
-                        ),
-                      )
-                    }
+        <TabsContent value="participants" className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <Card className="rounded-xl shadow-[var(--shadow-soft)]">
+              <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-xl">Peserta & Invoice</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Kelola rombongan, harga paket, pembayaran, dan invoice per peserta.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    update("participants", [
+                      ...trip.participants,
+                      { id: uid(), name: "", contact: "", count: 1, pricePerPerson: 0, paidAmount: 0, invoiceNotes: "" },
+                    ])
+                  }
+                >
+                  <Plus className="h-4 w-4" /> Tambah
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {trip.participants.length === 0 && (
+                  <EmptyState
+                    title="Belum ada peserta"
+                    description="Tambahkan peserta atau grup, lalu isi harga paket untuk membuat invoice."
+                    className="py-7"
                   />
-                  <Input
-                    className="col-span-3"
-                    type="number"
-                    inputMode="numeric"
-                    placeholder="Jumlah"
-                    value={p.count || ""}
-                    onChange={(e) =>
-                      update(
-                        "participants",
-                        trip.participants.map((x) =>
-                          x.id === p.id ? { ...x, count: Number(e.target.value) || 0 } : x,
-                        ),
-                      )
-                    }
-                  />
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="col-span-1 text-destructive"
-                    onClick={() =>
-                      update(
-                        "participants",
-                        trip.participants.filter((x) => x.id !== p.id),
-                      )
-                    }
-                  >
-                    <Trash2 className="h-4 w-4" />
+                )}
+                {trip.participants.map((p) => {
+                  const invoice = buildParticipantInvoice(trip, p);
+                  return (
+                    <div key={p.id} className="rounded-xl border bg-card/80 p-4">
+                      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                            {invoice.invoiceNumber}
+                          </p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {invoice.status === "paid"
+                              ? "Lunas"
+                              : invoice.status === "partial"
+                                ? "Dibayar sebagian"
+                                : "Belum dibayar"}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleExportInvoice(p.id)}
+                            disabled={!p.name.trim() || invoice.subtotal <= 0}
+                          >
+                            <ReceiptText className="h-4 w-4" /> Invoice
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="text-destructive"
+                            onClick={() =>
+                              update(
+                                "participants",
+                                trip.participants.filter((x) => x.id !== p.id),
+                              )
+                            }
+                            aria-label="Hapus peserta"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label>Nama peserta / grup</Label>
+                          <Input
+                            placeholder="cth: Rombongan Jakarta"
+                            value={p.name}
+                            onChange={(e) => updateParticipant(p.id, { name: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Kontak</Label>
+                          <Input
+                            placeholder="No. HP / WhatsApp"
+                            value={p.contact ?? ""}
+                            onChange={(e) => updateParticipant(p.id, { contact: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Jumlah orang</Label>
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            placeholder="1"
+                            value={p.count || ""}
+                            onChange={(e) => updateParticipant(p.id, { count: Number(e.target.value) || 0 })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Harga per orang</Label>
+                          <CurrencyInput
+                            placeholder="0"
+                            value={p.pricePerPerson || 0}
+                            onValueChange={(value) => updateParticipant(p.id, { pricePerPerson: value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Sudah dibayar</Label>
+                          <CurrencyInput
+                            placeholder="0"
+                            value={p.paidAmount || 0}
+                            onValueChange={(value) => updateParticipant(p.id, { paidAmount: value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Sisa tagihan</Label>
+                          <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-semibold tabular-nums">
+                            {formatRupiah(invoice.balanceDue)}
+                          </div>
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <Label>Catatan invoice</Label>
+                          <Textarea
+                            rows={2}
+                            placeholder="cth: Pelunasan maksimal H-3 sebelum keberangkatan"
+                            value={p.invoiceNotes ?? ""}
+                            onChange={(e) => updateParticipant(p.id, { invoiceNotes: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+
+            <div className="space-y-3 lg:sticky lg:top-24 lg:self-start">
+              <MetricTile label="Total Peserta" value={`${invoiceSummary.totalParticipants} orang`} icon={Users} tone="primary" />
+              <MetricTile label="Total Tagihan" value={formatRupiah(invoiceSummary.totalBilled)} icon={ReceiptText} tone="primary" />
+              <MetricTile label="Sudah Dibayar" value={formatRupiah(invoiceSummary.totalPaid)} icon={CreditCard} tone="success" />
+              <Card className="rounded-xl border-primary/20 bg-primary/5 shadow-[var(--shadow-soft)]">
+                <CardHeader>
+                  <CardTitle className="text-lg">Studio Invoice</CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Gunakan estimasi biaya per peserta, lalu export invoice dari masing-masing kartu peserta.
+                  </p>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="rounded-lg border bg-card/80 p-3">
+                    <p className="text-xs text-muted-foreground">Estimasi harga/peserta</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums">
+                      {formatRupiah(suggestedPricePerPerson)}
+                    </p>
+                  </div>
+                  <Button variant="outline" className="w-full" onClick={applySuggestedPrice}>
+                    Pakai Estimasi
                   </Button>
-                </div>
-              ))}
-              {trip.participants.length > 0 && (
-                <div className="flex justify-between pt-3 border-t font-bold">
-                  <span>Total Peserta</span>
-                  <span>{trip.participants.reduce((s, p) => s + (p.count || 0), 0)} orang</span>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                  <Button variant="outline" className="w-full" onClick={handleSyncParticipantPayments}>
+                    <RefreshCw className="h-4 w-4" /> Sinkron Pembayaran
+                  </Button>
+                  <Button
+                    className="w-full"
+                    onClick={handleExportAllInvoices}
+                    disabled={exportableInvoiceCount === 0}
+                  >
+                    <FileDown className="h-4 w-4" /> Export Semua Invoice
+                  </Button>
+                  <div className="rounded-lg border bg-card/80 p-3">
+                    <p className="text-xs text-muted-foreground">Sisa tagihan semua peserta</p>
+                    <p className="mt-1 text-xl font-semibold text-destructive tabular-nums">
+                      {formatRupiah(invoiceSummary.totalDue)}
+                    </p>
+                  </div>
+                  {participantInvoices.length > 0 && (
+                    <div className="space-y-2 border-t pt-3">
+                      {participantInvoices.map((invoice) => (
+                        <div key={invoice.invoiceNumber} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="min-w-0 truncate">{invoice.participantName}</span>
+                          <span className={cn("shrink-0 font-semibold tabular-nums", invoice.balanceDue > 0 ? "text-destructive" : "text-success")}>
+                            {formatRupiah(invoice.balanceDue)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="summary" className="space-y-5">
-          <Card>
+          <Card className="rounded-xl shadow-[var(--shadow-soft)]">
             <CardHeader>
-              <CardTitle>Ringkasan Keuangan</CardTitle>
+              <CardTitle className="text-xl">Ringkasan Keuangan</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               <Row label="Total Pemasukan" value={formatRupiah(totalIncome)} />
@@ -500,14 +702,13 @@ export default function TripEditor() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="rounded-xl shadow-[var(--shadow-soft)]">
             <CardHeader>
-              <CardTitle>Rencana Pengeluaran (Opsional)</CardTitle>
+              <CardTitle className="text-xl">Rencana Pengeluaran (Opsional)</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid grid-cols-12 gap-2">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
                 <Input
-                  className="col-span-7"
                   placeholder="cth: DP Sewa Mobil"
                   value={trip.plannedExpense?.description ?? ""}
                   onChange={(e) =>
@@ -517,16 +718,13 @@ export default function TripEditor() {
                     })
                   }
                 />
-                <Input
-                  className="col-span-5"
-                  type="number"
-                  inputMode="numeric"
+                <CurrencyInput
                   placeholder="Jumlah"
-                  value={trip.plannedExpense?.amount || ""}
-                  onChange={(e) =>
+                  value={trip.plannedExpense?.amount || 0}
+                  onValueChange={(value) =>
                     update("plannedExpense", {
                       description: trip.plannedExpense?.description ?? "",
-                      amount: Number(e.target.value) || 0,
+                      amount: value,
                     })
                   }
                 />
@@ -543,9 +741,9 @@ export default function TripEditor() {
           </Card>
 
           {catBreakdown.length > 0 && (
-            <Card>
+            <Card className="rounded-xl shadow-[var(--shadow-soft)]">
               <CardHeader>
-                <CardTitle>Breakdown per Kategori</CardTitle>
+                <CardTitle className="text-xl">Breakdown per Kategori</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {catBreakdown.map((c) => {
@@ -572,9 +770,9 @@ export default function TripEditor() {
             </Card>
           )}
 
-          <Card>
+          <Card className="rounded-xl shadow-[var(--shadow-soft)]">
             <CardHeader>
-              <CardTitle>Catatan Tambahan</CardTitle>
+              <CardTitle className="text-xl">Catatan Tambahan</CardTitle>
             </CardHeader>
             <CardContent>
               <Textarea
@@ -603,10 +801,11 @@ function Row({
   bold?: boolean;
 }) {
   return (
-    <div className={cn("flex justify-between items-center py-1", bold && "font-bold text-base")}>
+    <div className={cn("flex items-center justify-between gap-4 py-1", bold && "text-base font-bold")}>
       <span>{label}</span>
       <span
         className={cn(
+          "text-right tabular-nums",
           tone === "success" && "text-success",
           tone === "destructive" && "text-destructive",
         )}

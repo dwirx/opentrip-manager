@@ -5,6 +5,7 @@ import { Download, Upload, AlertTriangle } from "lucide-react";
 import { loadTrips, saveTrips } from "@/lib/storage";
 import { toast } from "sonner";
 import type { Trip } from "@/types/trip";
+import { PageHeader } from "@/components/presentation";
 
 export default function BackupPage() {
   const [count, setCount] = useState(0);
@@ -46,17 +47,25 @@ export default function BackupPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
-      <Card>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        eyebrow="Backup lokal"
+        title="Kelola data browser"
+        description="Export data secara berkala dan import kembali saat pindah perangkat atau setelah membersihkan cache."
+      />
+
+      <Card className="rounded-xl shadow-[var(--shadow-soft)]">
         <CardHeader>
-          <CardTitle>Backup Data</CardTitle>
+          <CardTitle className="text-xl">Backup Data</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+          <div className="rounded-xl border bg-muted/30 p-4">
+            <p className="text-sm text-muted-foreground">
             Saat ini tersimpan <span className="font-bold text-foreground">{count} trip</span> di
             browser Anda. Backup berkala agar data aman saat ganti perangkat / clear cache.
-          </p>
-          <div className="grid sm:grid-cols-2 gap-3">
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <Button onClick={handleExport} className="w-full">
               <Download className="h-4 w-4" /> Export Backup (JSON)
             </Button>
@@ -78,9 +87,9 @@ export default function BackupPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-destructive/30">
+      <Card className="rounded-xl border-destructive/30 shadow-[var(--shadow-soft)]">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
+          <CardTitle className="flex items-center gap-2 text-xl text-destructive">
             <AlertTriangle className="h-5 w-5" /> Zona Bahaya
           </CardTitle>
         </CardHeader>
